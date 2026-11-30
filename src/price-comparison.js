@@ -21,8 +21,8 @@ export function comparisonTotals(rows) {
   return {added, subtracted, total: added - subtracted};
 }
 
-export const validComparisonRows = rows => Array.isArray(rows) && rows.every(row => row && typeof row.id === 'string' && typeof row.name === 'string' && validComparisonItemPrice(row.price) && validComparisonQuantity(row.quantity ?? '1') && (row.operation === undefined || ['+','-'].includes(row.operation)) && lineAmount(row) !== null);
-const validMemo = group => group.memo === undefined || typeof group.memo === 'string';
+const validMemo = record => record.memo === undefined || typeof record.memo === 'string';
+export const validComparisonRows = rows => Array.isArray(rows) && rows.every(row => row && typeof row.id === 'string' && typeof row.name === 'string' && validMemo(row) && validComparisonItemPrice(row.price) && validComparisonQuantity(row.quantity ?? '1') && (row.operation === undefined || ['+','-'].includes(row.operation)) && lineAmount(row) !== null);
 export const validComparisonLeaf = group => group && typeof group.id === 'string' && typeof group.name === 'string' && validMemo(group) && validComparisonPrice(group.shipping) && validComparisonRows(group.rows);
 export const validComparisonGroup = group => group && typeof group.id === 'string' && typeof group.name === 'string' && validMemo(group)
   && (Array.isArray(group.subgroups) ? group.subgroups.every(validComparisonLeaf) : validComparisonLeaf(group));

@@ -50,15 +50,16 @@ function field(group, subgroup, row, name, label) {
   if (name !== 'quantity') return html;
   return `<div class="comparison-quantity-control"><button type="button" data-quantity-step="-1" aria-label="${esc(label)} 줄이기" title="수량 줄이기">−</button>${html}<button type="button" data-quantity-step="1" aria-label="${esc(label)} 늘리기" title="수량 늘리기">＋</button></div>`;
 }
-function memoField(group, subgroup, label) {
-  const source = subgroup || group;
+function memoField(group, subgroup, label, row) {
+  const source = row || subgroup || group;
   // HTML skips the first newline after a textarea opening tag.
-  return `<label class="comparison-memo"><span>메모</span><textarea rows="2" data-group="${esc(group.id)}" data-id="${esc(source.id)}" ${subgroup ? `data-subgroup="${esc(subgroup.id)}"` : ''} data-field="memo" aria-label="${esc(label)}">
-${esc(source.memo ?? '')}</textarea></label>`;
+  const editor = `<textarea class="comparison-memo-input" rows="${row ? 1 : 2}" data-group="${esc(group.id)}" data-id="${esc(source.id)}" ${subgroup ? `data-subgroup="${esc(subgroup.id)}"` : ''} ${row ? `data-row="${esc(row.id)}" placeholder="상품 메모"` : ''} data-field="memo" aria-label="${esc(label)}">
+${esc(source.memo ?? '')}</textarea>`;
+  return row ? editor : `<label class="comparison-memo"><span>메모</span>${editor}</label>`;
 }
 function subgroupHTML(group, subgroup, parentIndex, index) {
   const prefix = `${parentIndex+1}번 묶음 ${index+1}번 내부 묶음`;
-  return `<section class="comparison-subgroup" data-comparison-subgroup="${esc(subgroup.id)}" aria-label="${prefix}"><div class="comparison-subgroup-heading"><label class="comparison-name-label"><span>내부 묶음 이름</span>${field(group,subgroup,null,'name',`${prefix} 이름`)}</label><button type="button" data-add-row="${esc(subgroup.id)}" data-group="${esc(group.id)}" aria-label="${prefix} 행 추가">＋</button><button type="button" data-copy-subgroup="${esc(subgroup.id)}" data-group="${esc(group.id)}" aria-label="${prefix} 복제">묶음 복제</button><button type="button" data-delete-subgroup="${esc(subgroup.id)}" data-group="${esc(group.id)}" aria-label="${prefix} 삭제">×</button></div>${memoField(group,subgroup,`${prefix} 메모`)}<table class="comparison-sheet" aria-label="${prefix} 계산표"><colgroup><col class="comparison-number"><col><col class="comparison-price"><col class="comparison-quantity"><col class="comparison-delete"></colgroup><thead><tr><th scope="col">번호</th><th scope="col">상품명</th><th scope="col">가격</th><th scope="col">수량</th><th scope="col" aria-label="행 삭제"></th></tr></thead><tbody>${subgroup.rows.map((row,i)=>`<tr data-compare-id="${esc(row.id)}"><th scope="row">${i+1}</th><td>${field(group,subgroup,row,'name',`${prefix} ${i+1}행 상품명`)}</td><td>${field(group,subgroup,row,'price',`${prefix} ${i+1}행 가격`)}</td><td>${field(group,subgroup,row,'quantity',`${prefix} ${i+1}행 수량`)}</td><td><button type="button" class="comparison-delete-button" data-delete-row="${esc(row.id)}" data-group="${esc(group.id)}" data-subgroup="${esc(subgroup.id)}" aria-label="${prefix} ${i+1}행 삭제">×</button></td></tr>`).join('')}</tbody><tfoot><tr><td colspan="5"><button type="button" data-add-row="${esc(subgroup.id)}" data-group="${esc(group.id)}" aria-label="${prefix} 아래 행 추가">＋</button></td></tr><tr><th colspan="2" scope="row">배송비</th><td>${field(group,subgroup,null,'shipping',`${prefix} 배송비`)}</td><td colspan="2"></td></tr><tr class="comparison-group-final"><th colspan="2" scope="row">내부 묶음 총액</th><td colspan="3" class="comparison-group-amount" data-child-result="total">0원</td></tr></tfoot></table></section>`;
+  return `<section class="comparison-subgroup" data-comparison-subgroup="${esc(subgroup.id)}" aria-label="${prefix}"><div class="comparison-subgroup-heading"><label class="comparison-name-label"><span>내부 묶음 이름</span>${field(group,subgroup,null,'name',`${prefix} 이름`)}</label><button type="button" data-add-row="${esc(subgroup.id)}" data-group="${esc(group.id)}" aria-label="${prefix} 행 추가">＋</button><button type="button" data-copy-subgroup="${esc(subgroup.id)}" data-group="${esc(group.id)}" aria-label="${prefix} 복제">묶음 복제</button><button type="button" data-delete-subgroup="${esc(subgroup.id)}" data-group="${esc(group.id)}" aria-label="${prefix} 삭제">×</button></div>${memoField(group,subgroup,`${prefix} 메모`)}<table class="comparison-sheet" aria-label="${prefix} 계산표"><colgroup><col class="comparison-number"><col><col class="comparison-price"><col class="comparison-quantity"><col class="comparison-delete"></colgroup><thead><tr><th scope="col">번호</th><th scope="col">상품명</th><th scope="col">가격</th><th scope="col">수량</th><th scope="col" aria-label="행 삭제"></th></tr></thead><tbody>${subgroup.rows.map((row,i)=>`<tr data-compare-id="${esc(row.id)}"><th scope="row">${i+1}</th><td>${field(group,subgroup,row,'name',`${prefix} ${i+1}행 상품명`)}${memoField(group,subgroup,`${prefix} ${i+1}행 상품 메모`,row)}</td><td>${field(group,subgroup,row,'price',`${prefix} ${i+1}행 가격`)}</td><td>${field(group,subgroup,row,'quantity',`${prefix} ${i+1}행 수량`)}</td><td><button type="button" class="comparison-delete-button" data-delete-row="${esc(row.id)}" data-group="${esc(group.id)}" data-subgroup="${esc(subgroup.id)}" aria-label="${prefix} ${i+1}행 삭제">×</button></td></tr>`).join('')}</tbody><tfoot><tr><td colspan="5"><button type="button" data-add-row="${esc(subgroup.id)}" data-group="${esc(group.id)}" aria-label="${prefix} 아래 행 추가">＋</button></td></tr><tr><th colspan="2" scope="row">배송비</th><td>${field(group,subgroup,null,'shipping',`${prefix} 배송비`)}</td><td colspan="2"></td></tr><tr class="comparison-group-final"><th colspan="2" scope="row">내부 묶음 총액</th><td colspan="3" class="comparison-group-amount" data-child-result="total">0원</td></tr></tfoot></table></section>`;
 }
 function groupHTML(group, index) {
   const prefix = `${index+1}번 묶음`;
@@ -92,7 +93,8 @@ function save() {
 function focusField(group, subgroup, row, name) { root.querySelector(`[data-group="${CSS.escape(group.id)}"][data-id="${CSS.escape((row||subgroup||group).id)}"][data-field="${name}"]`)?.focus(); }
 function addRow(group, subgroup) { const row=blankRow(); subgroup.rows.push(row); renderGroups(); save(); focusField(group,subgroup,row,'name'); }
 function hasComparisonContent(group) {
-  return comparisonGroupUsed(group) || Boolean(group.memo?.trim()) || Boolean(group.subgroups?.some(hasComparisonContent));
+  return comparisonGroupUsed(group) || Boolean(group.memo?.trim())
+    || Boolean(group.rows?.some(row => row.memo?.trim())) || Boolean(group.subgroups?.some(hasComparisonContent));
 }
 function copySubgroup(subgroup, rename) { return {...structuredClone(subgroup),id:crypto.randomUUID(),name:rename?(subgroup.name||'내부 묶음')+' 복사':subgroup.name,rows:subgroup.rows.map(row=>({...row,id:crypto.randomUUID()}))}; }
 renderGroups();
@@ -147,6 +149,8 @@ root.addEventListener('click',event=>{
   if(button.dataset.addRow){addRow(group,child);return;}
   if(button.dataset.copySubgroup){const duplicate=copySubgroup(child,true);group.subgroups.splice(group.subgroups.indexOf(child)+1,0,duplicate);renderGroups();save();focusField(group,duplicate,null,'name');return;}
   if(button.dataset.deleteSubgroup){if(hasComparisonContent(child)&&!confirm('이 내부 묶음을 삭제할까요?'))return;group.subgroups=group.subgroups.filter(item=>item.id!==childId);if(!group.subgroups.length)group.subgroups.push(blankSubgroup());renderGroups();save();return;}
+  const row = child.rows.find(item => item.id === button.dataset.deleteRow);
+  if (row?.memo?.trim() && !confirm('이 상품과 메모를 삭제할까요?')) return;
   child.rows=child.rows.filter(row=>row.id!==button.dataset.deleteRow);if(!child.rows.length)child.rows.push(blankRow());renderGroups();save();
 });
 root.addEventListener('keydown',event=>{
