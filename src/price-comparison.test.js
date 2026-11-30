@@ -71,3 +71,14 @@ test('unpriced populated children prevent a parent from being ranked cheapest',(
   const parent={id:'p',name:'A',subgroups:[{id:'a',name:'정상',shipping:'',rows:[{id:'one',name:'상품',price:'1000',quantity:'1'}]},{id:'b',name:'미입력',shipping:'',rows:[{id:'two',name:'상품',price:'',quantity:'1'}]}]};
   assert.equal(comparisonRanking([parent]).lowest,null);
 });
+
+test('table and subgroup memos survive normalization without affecting rankings', () => {
+  const child = {id: 'child', name: '', shipping: '', rows: [], memo: '내부 메모'};
+  const group = {id: 'table', name: '', memo: '테이블 메모\n두 번째 줄', subgroups: [child]};
+  const normalized = normalizeComparisonGroups([group]);
+  assert.deepEqual(normalized, [group]);
+  assert.equal(validComparisonGroups(normalized), true);
+  assert.equal(validComparisonGroups([{...group, memo: 42}]), false);
+  assert.equal(validComparisonGroups([{...group, subgroups: [{...child, memo: null}]}]), false);
+  assert.deepEqual(comparisonRanking(normalized), {count: 0, lowest: null});
+});

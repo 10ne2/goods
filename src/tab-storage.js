@@ -42,23 +42,37 @@ export function mergeChanges(base, local, remote) {
   return copy(local);
 }
 
-export function createTabStorage({key, empty, valid, getValue, onValue, onError, onFlush, initialBase, transform = value => value}) {
+export function decodeTabStorage(raw) {
+  const data = JSON.parse(raw);
+  if (object(data) && typeof data.resetRevision === 'string') {
+    return {value: data.value, revision: data.resetRevision};
+  }
+  return {value: data, revision: null};
+}
+
+export function createTabStorage({key, empty, valid, getValue, onValue, onError, onFlush, initialBase, transform = value => value, resettable = false}) {
   const prefix = key + ':pending:';
   const draftKey = prefix + crypto.randomUUID();
-  function read() {
+  function read(initialize = false) {
     const raw = localStorage.getItem(key);
-    const value = raw === null ? copy(empty) : JSON.parse(raw);
-    if (!valid(value)) throw Error('다른 탭의 저장 기록을 읽지 못했습니다. 현재 입력은 유지됩니다.');
-    return value;
+    const state = raw === null ? {value: copy(empty), revision: null}
+      : resettable ? decodeTabStorage(raw) : {value: JSON.parse(raw), revision: null};
+    if (!initialize && !valid(state.value)) throw Error('다른 탭의 저장 기록을 읽지 못했습니다. 현재 입력은 유지됩니다.');
+    return state;
   }
-  let base = initialBase === undefined ? read() : copy(initialBase), pending = null, initializing = null;
+  let revision = null;
+  if (resettable) {
+    try { revision = read(true).revision; } catch { /* Reset can replace unreadable data. */ }
+  }
+  let base = initialBase === undefined ? read().value : copy(initialBase), pending = null, initializing = null;
   const initialValue = copy(getValue()), loadedValue = copy(base);
   const withLock = task => navigator.locks ? navigator.locks.request('goods-ledger:' + key, task) : Promise.resolve().then(task);
   function pull() {
     if (initializing) return;
     try {
-      const remote = read(), local = getValue();
-      const merged = mergeChanges(base, local, remote);
+      const {value: remote, revision: latestRevision} = read(), local = getValue();
+      const merged = latestRevision === revision ? mergeChanges(base, local, remote) : remote;
+      revision = latestRevision;
       base = copy(remote);
       if (!same(merged, local)) onValue(merged);
     } catch (error) { onError(error); }
@@ -72,7 +86,16 @@ export function createTabStorage({key, empty, valid, getValue, onValue, onError,
     else pull();
   });
   function commit() {
-    let remote = read();
+    const stored = read();
+    let remote = stored.value;
+    // A reset supersedes edits queued against the previous comparison state.
+    if (stored.revision !== revision) {
+      localStorage.removeItem(draftKey);
+      revision = stored.revision;
+      base = copy(remote);
+      onValue(remote);
+      return;
+    }
     const drafts = [];
     for (let index = 0; index < localStorage.length; index++) {
       const name = localStorage.key(index);
@@ -80,14 +103,14 @@ export function createTabStorage({key, empty, valid, getValue, onValue, onError,
       const raw = localStorage.getItem(name);
       try {
         const draft = JSON.parse(raw);
-        if (valid(draft.base) && valid(draft.value) && Number.isFinite(draft.time)) drafts.push({name, raw, ...draft});
+        if ((draft.revision ?? null) === revision && valid(draft.base) && valid(draft.value) && Number.isFinite(draft.time)) drafts.push({name, raw, ...draft});
       } catch { /* Preserve unreadable drafts rather than deleting them. */ }
     }
     drafts.sort((a, b) => a.time - b.time || a.name.localeCompare(b.name));
     for (const draft of drafts) remote = mergeChanges(draft.base, draft.value, remote);
     const local = getValue(), merged = transform(mergeChanges(base, local, remote));
     if (!valid(merged)) throw Error('저장할 금액을 확인해주세요.');
-    const serialized = JSON.stringify(merged);
+    const serialized = JSON.stringify(revision === null ? merged : {resetRevision: revision, value: merged});
     if (serialized !== localStorage.getItem(key)) localStorage.setItem(key, serialized);
     base = copy(merged);
     // Pending changes are written synchronously before waiting for the lock.
@@ -98,7 +121,7 @@ export function createTabStorage({key, empty, valid, getValue, onValue, onError,
   function initialize() {
     initializing = withLock(() => {
       if (same(getValue(), initialValue) && localStorage.getItem(key) !== null) {
-        const latest = read();
+        const latest = read().value;
         if (!same(latest, loadedValue)) {
           base = copy(latest);
           if (!same(getValue(), latest)) onValue(latest);
@@ -111,7 +134,11 @@ export function createTabStorage({key, empty, valid, getValue, onValue, onError,
   function save(local) {
     if (initializing && same(local, initialValue)) return initializing;
     if (!valid(local)) throw Error('저장할 금액을 확인해주세요.');
-    localStorage.setItem(draftKey, JSON.stringify({base, value: local, time: Date.now(), token: crypto.randomUUID()}));
+    if (resettable && read().revision !== revision) {
+      pull();
+      return Promise.resolve();
+    }
+    localStorage.setItem(draftKey, JSON.stringify({revision, base, value: local, time: Date.now(), token: crypto.randomUUID()}));
     if (pending) return pending;
     // Web Locks serialize read/merge/write across tabs, including simultaneous edits.
     const write = withLock(commit);
@@ -121,7 +148,22 @@ export function createTabStorage({key, empty, valid, getValue, onValue, onError,
     }, error => { pending = null; throw error; });
     return pending;
   }
-  return {save, initialize};
+  function reset(value) {
+    return withLock(() => {
+      const nextRevision = crypto.randomUUID();
+      localStorage.setItem(key, JSON.stringify({resetRevision: nextRevision, value}));
+      revision = nextRevision;
+      base = copy(value);
+      const drafts = [];
+      for (let index = 0; index < localStorage.length; index++) {
+        const name = localStorage.key(index);
+        if (name?.startsWith(prefix)) drafts.push(name);
+      }
+      for (const name of drafts) localStorage.removeItem(name);
+      onValue(value);
+    });
+  }
+  return resettable ? {save, initialize, reset} : {save, initialize};
 }
 
 export function preserveEditor(root, render) {
@@ -132,12 +174,12 @@ export function preserveEditor(root, render) {
     selector = row ? `[data-independent-id="${CSS.escape(row.dataset.independentId)}"] ` : '';
     selector += ['data-group', 'data-side', 'data-id', 'data-field', 'data-independent-field']
       .filter(name => active.hasAttribute(name)).map(name => `[${name}="${CSS.escape(active.getAttribute(name))}"]`).join('');
-    if (active.tagName === 'INPUT') { start = active.selectionStart; end = active.selectionEnd; }
+    if (active.matches('input,textarea')) { start = active.selectionStart; end = active.selectionEnd; }
   }
   render();
   const replacement = selector && root.querySelector(selector);
   if (replacement) {
     replacement.focus({preventScroll: true});
-    if (start !== undefined && replacement.tagName === 'INPUT') replacement.setSelectionRange(start, end);
+    if (start !== undefined && replacement.matches('input,textarea')) replacement.setSelectionRange(start, end);
   }
 }

@@ -25,7 +25,7 @@ export function enableWheelScroll(element) {
 
 export function enableCellEditing(root) {
   root.addEventListener('click', event => {
-    if (event.target.closest('input,select,button,a')) return;
+    if (event.target.closest('input,textarea,select,button,a')) return;
     const cell = event.target.closest('td');
     if (!cell || !root.contains(cell)) return;
     const input = cell.querySelector('input:not([disabled]):not([readonly])');

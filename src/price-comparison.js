@@ -22,8 +22,9 @@ export function comparisonTotals(rows) {
 }
 
 export const validComparisonRows = rows => Array.isArray(rows) && rows.every(row => row && typeof row.id === 'string' && typeof row.name === 'string' && validComparisonItemPrice(row.price) && validComparisonQuantity(row.quantity ?? '1') && (row.operation === undefined || ['+','-'].includes(row.operation)) && lineAmount(row) !== null);
-export const validComparisonLeaf = group => group && typeof group.id === 'string' && typeof group.name === 'string' && validComparisonPrice(group.shipping) && validComparisonRows(group.rows);
-export const validComparisonGroup = group => group && typeof group.id === 'string' && typeof group.name === 'string'
+const validMemo = group => group.memo === undefined || typeof group.memo === 'string';
+export const validComparisonLeaf = group => group && typeof group.id === 'string' && typeof group.name === 'string' && validMemo(group) && validComparisonPrice(group.shipping) && validComparisonRows(group.rows);
+export const validComparisonGroup = group => group && typeof group.id === 'string' && typeof group.name === 'string' && validMemo(group)
   && (Array.isArray(group.subgroups) ? group.subgroups.every(validComparisonLeaf) : validComparisonLeaf(group));
 export const validComparisonGroups = groups => Array.isArray(groups) && groups.every(validComparisonGroup);
 export const comparisonGroupUsed = group => Array.isArray(group.subgroups) ? group.subgroups.some(comparisonGroupUsed) : group.shipping !== '' || group.rows.some(row => row.name.trim() || row.price !== '');
@@ -61,6 +62,6 @@ export function normalizeComparisonGroups(groups) {
   })});
   return groups.map(group => {
     if (Array.isArray(group.subgroups)) return {...group, subgroups: group.subgroups.map(normalizeLeaf)};
-    return {id: group.id, name: group.name, subgroups: [normalizeLeaf({id: group.id + ':inner', name: '내부 묶음 1', shipping: group.shipping, rows: group.rows})]};
+    return {id: group.id, name: group.name, memo: group.memo, subgroups: [normalizeLeaf({id: group.id + ':inner', name: '내부 묶음 1', shipping: group.shipping, rows: group.rows})]};
   });
 }
